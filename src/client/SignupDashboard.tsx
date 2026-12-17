@@ -58,12 +58,17 @@ export interface SignupDashboardProps {
   initialState: PublicState;
   fetchImpl?: typeof fetch;
   disableSse?: boolean;
+  subscribeLive?: (
+    onState: (next: PublicState) => void,
+    onConnection: (connected: boolean) => void
+  ) => () => void;
 }
 
 export function SignupDashboard({
   initialState,
   fetchImpl = defaultFetch,
   disableSse = false,
+  subscribeLive,
 }: SignupDashboardProps) {
   const [state, setState] = useState<PublicState>(initialState);
   const [liveConnected, setLiveConnected] = useState(!disableSse);
@@ -105,8 +110,12 @@ export function SignupDashboard({
     return () => clearTimeout(timer);
   }, [toast]);
 
-  // Real-time SSE stream + visibility refresh fallback
+  // Real-time stream (Supabase Realtime when subscribeLive provided, else SSE fallback)
   useEffect(() => {
+    if (subscribeLive) {
+      return subscribeLive(setState, setLiveConnected);
+    }
+
     if (disableSse || typeof EventSource === 'undefined') return;
 
     const es = new EventSource('/api/events');
@@ -143,7 +152,7 @@ export function SignupDashboard({
       es.close();
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [disableSse, fetchImpl]);
+  }, [disableSse, fetchImpl, subscribeLive]);
 
   const activeMyPackageId: PackageId | null =
     savedClaim &&
