@@ -5,6 +5,7 @@ import type { PackageId } from '../shared/vlaPlan';
 import {
   DEFAULT_TAUNT_COMMENT,
   FRIENDLY_ITEM_NAME,
+  computeWindowPhase,
   getDirectionChips,
   getLiveStatusCopy,
   getPackageHeadline,
@@ -71,6 +72,14 @@ export function SignupDashboard({
   subscribeLive,
 }: SignupDashboardProps) {
   const [state, setState] = useState<PublicState>(initialState);
+  const [clockOffsetMs, setClockOffsetMs] = useState<number>(() => {
+    const parsed = Date.parse(initialState.serverTime);
+    return Number.isNaN(parsed) ? 0 : parsed - Date.now();
+  });
+  const [nowMs, setNowMs] = useState<number>(() => {
+    const parsed = Date.parse(initialState.serverTime);
+    return Number.isNaN(parsed) ? Date.now() : parsed;
+  });
   const [liveConnected, setLiveConnected] = useState(!disableSse);
   const [savedClaim, setSavedClaim] = useState<SavedMyClaim | null>(() =>
     loadSavedMyClaim()
@@ -110,10 +119,30 @@ export function SignupDashboard({
     return () => clearTimeout(timer);
   }, [toast]);
 
+  function applyNextState(next: PublicState) {
+    setState(next);
+    const parsed = Date.parse(next.serverTime);
+    if (!Number.isNaN(parsed)) {
+      const offset = parsed - Date.now();
+      setClockOffsetMs(offset);
+      setNowMs(Date.now() + offset);
+    }
+  }
+
+  // Tick every 250ms whenever opensAt or closesAt is set so buttons auto-enable/disable on the exact second
+  useEffect(() => {
+    if (!state.settings.opensAt && !state.settings.closesAt) return;
+    setNowMs(Date.now() + clockOffsetMs);
+    const timer = setInterval(() => {
+      setNowMs(Date.now() + clockOffsetMs);
+    }, 250);
+    return () => clearInterval(timer);
+  }, [state.settings.opensAt, state.settings.closesAt, clockOffsetMs]);
+
   // Real-time stream (Supabase Realtime when subscribeLive provided, else SSE fallback)
   useEffect(() => {
     if (subscribeLive) {
-      return subscribeLive(setState, setLiveConnected);
+      return subscribeLive(applyNextState, setLiveConnected);
     }
 
     if (disableSse || typeof EventSource === 'undefined') return;
@@ -123,7 +152,7 @@ export function SignupDashboard({
     const handleStateEvent = (event: MessageEvent) => {
       try {
         const next = JSON.parse(event.data) as PublicState;
-        setState(next);
+        applyNextState(next);
         setLiveConnected(true);
       } catch {
         // Ignore malformed frame
@@ -140,7 +169,7 @@ export function SignupDashboard({
         void fetchImpl('/api/state')
           .then((r) => (r.ok ? r.json() : null))
           .then((next: PublicState | null) => {
-            if (next) setState(next);
+            if (next) applyNextState(next);
           })
           .catch(() => {});
       }
@@ -209,7 +238,7 @@ export function SignupDashboard({
       });
       const body = await res.json();
       if (body.state) {
-        setState(body.state);
+        applyNextState(body.state);
       }
 
       if (!res.ok) {
@@ -257,7 +286,7 @@ export function SignupDashboard({
       });
       const body = await res.json();
       if (body.state) {
-        setState(body.state);
+        applyNextState(body.state);
       }
 
       if (!res.ok) {
@@ -278,6 +307,10 @@ export function SignupDashboard({
       setIsSubmitting(false);
     }
   }
+
+  const windowPhase = computeWindowPhase(state.settings, nowMs);
+  const canSelfCancel =
+    state.settings.allowSelfCancel && windowPhase !== 'after_close';
 
   return (
     <div className="min-h-screen bg-[#F5F6F8] text-[#191F28] pb-20">
@@ -306,11 +339,13 @@ export function SignupDashboard({
           <h1 className="mt-4 text-2xl sm:text-3xl font-extrabold tracking-tight text-[#191F28]">
             로봇 데이터 수집 자리 고르기
           </h1>
-          <p className="mt-2 text-sm font-medium text-zinc-600">
+          <p className="mt-2 text-sm font-medium text-zinc-600 tabular-nums">
             {getLiveStatusCopy(
               state.summary.remainingCount,
               state.summary.totalSeats,
-              state.settings.isOpen
+              windowPhase,
+              state.settings,
+              nowMs
             )}
           </p>
 
@@ -390,7 +425,7 @@ export function SignupDashboard({
               </div>
             </div>
 
-            {state.settings.allowSelfCancel ? (
+            {canSelfCancel ? (
               <button
                 type="button"
                 onClick={() => openCancelModal(activeMyPackageSpec.id)}
@@ -410,7 +445,7 @@ export function SignupDashboard({
                 key={pkg.id}
                 pkg={pkg}
                 claim={state.claims[pkg.id]}
-                isRegistrationOpen={state.settings.isOpen}
+                windowPhase={windowPhase}
                 allowSelfCancel={state.settings.allowSelfCancel}
                 isMyClaim={activeMyPackageId === pkg.id}
                 onSelectClaim={openClaimModal}
@@ -645,7 +680,7 @@ export function SignupDashboard({
           state={state}
           fetchImpl={fetchImpl}
           onClose={() => setAdminOpen(false)}
-          onStateUpdated={setState}
+          onStateUpdated={applyNextState}
         />
       ) : null}
     </div>

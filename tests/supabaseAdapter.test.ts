@@ -48,6 +48,8 @@ describe('Supabase static-hosting bridge', () => {
       isOpen: true,
       allowSelfCancel: false,
       noticeMessage: '공지 테스트',
+      opensAt: null,
+      closesAt: null,
     });
     expect(state.fixedWorkerNames.S1).toBe('정고정');
   });

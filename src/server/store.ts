@@ -113,6 +113,8 @@ export class ClaimStore {
     insertSetting.run('isOpen', 'true');
     insertSetting.run('allowSelfCancel', 'true');
     insertSetting.run('noticeMessage', '');
+    insertSetting.run('opensAt', '');
+    insertSetting.run('closesAt', '');
 
     const insertFixed = this.db.prepare(
       'INSERT OR IGNORE INTO fixed_workers (worker_id, display_name) VALUES (?, ?)'
@@ -156,10 +158,14 @@ export class ClaimStore {
       value: string;
     }>;
     const map = new Map(rows.map((r) => [r.key, r.value]));
+    const opensAtRaw = map.get('opensAt')?.trim() || '';
+    const closesAtRaw = map.get('closesAt')?.trim() || '';
     return {
       isOpen: map.get('isOpen') !== 'false',
       allowSelfCancel: map.get('allowSelfCancel') !== 'false',
       noticeMessage: map.get('noticeMessage') ?? '',
+      opensAt: opensAtRaw ? opensAtRaw : null,
+      closesAt: closesAtRaw ? closesAtRaw : null,
     };
   }
 
@@ -271,12 +277,29 @@ export class ClaimStore {
 
     const result = this.runImmediate<StoreResult>(() => {
       const settings = this.readSettings();
-      if (!bypassOpenCheck && !settings.isOpen) {
-        return {
-          ok: false,
-          code: 'REGISTRATION_CLOSED',
-          message: '아직 신청 문이 안 열렸어요! 오픈될 때까지 조금만 기다려 주세요.',
-        };
+      if (!bypassOpenCheck) {
+        if (!settings.isOpen) {
+          return {
+            ok: false,
+            code: 'REGISTRATION_CLOSED',
+            message: '현재 신청이 닫혀 있습니다.',
+          };
+        }
+        const nowMs = Date.now();
+        if (settings.opensAt && nowMs < Date.parse(settings.opensAt)) {
+          return {
+            ok: false,
+            code: 'REGISTRATION_CLOSED',
+            message: '아직 신청 시작 시간이 되지 않았어요! 시작 시간에 맞춰 다시 눌러 주세요.',
+          };
+        }
+        if (settings.closesAt && nowMs >= Date.parse(settings.closesAt)) {
+          return {
+            ok: false,
+            code: 'REGISTRATION_CLOSED',
+            message: '신청 마감 시간이 지났습니다!',
+          };
+        }
       }
 
       const fixedNames = this.readFixedWorkerNames();
@@ -401,11 +424,13 @@ export class ClaimStore {
 
     const result = this.runImmediate<StoreResult>(() => {
       const settings = this.readSettings();
-      if (!settings.allowSelfCancel) {
+      const deadlinePassed =
+        Boolean(settings.closesAt) && Date.now() >= Date.parse(settings.closesAt!);
+      if (!settings.allowSelfCancel || deadlinePassed) {
         return {
           ok: false,
           code: 'SELF_CANCEL_DISABLED',
-          message: '배정이 이미 확정 잠금되어 무르기가 안 됩니다! 운영자에게 문의해 주세요.',
+          message: '신청이 마감되었거나 배정이 잠겨 더 이상 취소할 수 없습니다.',
         };
       }
 
@@ -487,6 +512,12 @@ export class ClaimStore {
       }
       if (typeof patch.noticeMessage === 'string') {
         upsert.run('noticeMessage', patch.noticeMessage.trim());
+      }
+      if ('opensAt' in patch) {
+        upsert.run('opensAt', patch.opensAt ? patch.opensAt.trim() : '');
+      }
+      if ('closesAt' in patch) {
+        upsert.run('closesAt', patch.closesAt ? patch.closesAt.trim() : '');
       }
     });
     this.notifyListeners();

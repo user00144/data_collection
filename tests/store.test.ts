@@ -193,4 +193,49 @@ describe('ClaimStore (SQLite first-come-first-served persistence)', () => {
     expect(store2.getPublicState().summary.claimedCount).toBe(0);
     store2.close();
   });
+
+  it('enforces scheduled opensAt and closesAt windows for claims and self-cancellations', () => {
+    const store = new ClaimStore(':memory:');
+    const now = Date.now();
+    const futureOpen = new Date(now + 60_000).toISOString();
+    const futureClose = new Date(now + 120_000).toISOString();
+
+    // Before opensAt -> blocked
+    store.updateSettings({ isOpen: true, opensAt: futureOpen, closesAt: futureClose });
+    const tooEarly = store.claimPackage({
+      packageId: 'A',
+      applicantName: '성급한신청자',
+      pin: '1234',
+    });
+    expect(tooEarly.ok).toBe(false);
+    if (!tooEarly.ok) expect(tooEarly.code).toBe('REGISTRATION_CLOSED');
+
+    // Within active window (opensAt <= now < closesAt) -> allowed
+    const pastOpen = new Date(now - 60_000).toISOString();
+    store.updateSettings({ opensAt: pastOpen, closesAt: futureClose });
+    const onTime = store.claimPackage({
+      packageId: 'A',
+      applicantName: '정각신청자',
+      pin: '1234',
+    });
+    expect(onTime.ok).toBe(true);
+
+    // After closesAt -> both new claims AND self-cancellations are blocked
+    const pastClose = new Date(now - 1_000).toISOString();
+    store.updateSettings({ opensAt: pastOpen, closesAt: pastClose });
+
+    const tooLate = store.claimPackage({
+      packageId: 'B',
+      applicantName: '지각신청자',
+      pin: '5678',
+    });
+    expect(tooLate.ok).toBe(false);
+    if (!tooLate.ok) expect(tooLate.code).toBe('REGISTRATION_CLOSED');
+
+    const cancelAfterDeadline = store.cancelClaim({ packageId: 'A', pin: '1234' });
+    expect(cancelAfterDeadline.ok).toBe(false);
+    if (!cancelAfterDeadline.ok) expect(cancelAfterDeadline.code).toBe('SELF_CANCEL_DISABLED');
+
+    store.close();
+  });
 });

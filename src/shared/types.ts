@@ -18,6 +18,8 @@ export interface RegistrationSettings {
   isOpen: boolean;
   allowSelfCancel: boolean;
   noticeMessage: string;
+  opensAt: string | null;
+  closesAt: string | null;
 }
 
 export interface PublicState {

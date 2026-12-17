@@ -11,6 +11,8 @@ import {
   generateCsvReport,
   generateSummaryText,
   getPackageHeadline,
+  isoToLocalDatetimeInput,
+  localDatetimeInputToIso,
 } from '../formatters';
 
 interface AdminModalProps {
@@ -31,6 +33,12 @@ export function AdminModal({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [noticeDraft, setNoticeDraft] = useState(state.settings.noticeMessage);
+  const [opensAtDraft, setOpensAtDraft] = useState(() =>
+    isoToLocalDatetimeInput(state.settings.opensAt)
+  );
+  const [closesAtDraft, setClosesAtDraft] = useState(() =>
+    isoToLocalDatetimeInput(state.settings.closesAt)
+  );
   const [fixedDraft, setFixedDraft] = useState<Record<FixedWorkerId, string>>(
     state.fixedWorkerNames
   );
@@ -61,6 +69,8 @@ export function AdminModal({
     isOpen?: boolean;
     allowSelfCancel?: boolean;
     noticeMessage?: string;
+    opensAt?: string | null;
+    closesAt?: string | null;
   }) {
     if (!authenticatedPw) return;
     setErrorMsg(null);
@@ -80,6 +90,31 @@ export function AdminModal({
     } else {
       setErrorMsg(body.message ?? '설정 업데이트 실패');
     }
+  }
+
+  async function handleSaveSchedule(e: React.FormEvent) {
+    e.preventDefault();
+    const opensIso = localDatetimeInputToIso(opensAtDraft);
+    const closesIso = localDatetimeInputToIso(closesAtDraft);
+    if (opensIso && closesIso && Date.parse(closesIso) <= Date.parse(opensIso)) {
+      setErrorMsg('마감 일시는 시작 일시보다 뒤로 설정해 주세요.');
+      return;
+    }
+    await patchSettings({
+      isOpen: true,
+      opensAt: opensIso,
+      closesAt: closesIso,
+    });
+  }
+
+  async function handleClearScheduleAndOpen() {
+    setOpensAtDraft('');
+    setClosesAtDraft('');
+    await patchSettings({
+      isOpen: true,
+      opensAt: null,
+      closesAt: null,
+    });
   }
 
   async function saveFixedWorkers(e: React.FormEvent) {
@@ -294,9 +329,88 @@ export function AdminModal({
             </form>
           ) : (
             <div className="space-y-5 border-t border-zinc-200 pt-5">
+              {/* Schedule Start & End Date/Time */}
+              <form
+                onSubmit={handleSaveSchedule}
+                className="space-y-3 rounded-xl border border-zinc-200 bg-zinc-50/60 p-4"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-[#191F28]">
+                    신청 시작 · 마감 일시 예약
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleClearScheduleAndOpen}
+                    className="text-xs font-semibold text-zinc-500 hover:text-[#191F28] underline underline-offset-2 cursor-pointer"
+                  >
+                    시간 제한 해제 (지금 바로 열기)
+                  </button>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="block">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-zinc-600">
+                        시작 일시
+                      </span>
+                      {opensAtDraft ? (
+                        <button
+                          type="button"
+                          onClick={() => setOpensAtDraft('')}
+                          className="text-[11px] text-zinc-400 hover:text-zinc-700 cursor-pointer"
+                        >
+                          비우기
+                        </button>
+                      ) : null}
+                    </div>
+                    <input
+                      type="datetime-local"
+                      value={opensAtDraft}
+                      onChange={(e) => setOpensAtDraft(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs focus:border-[#191F28] focus:outline-none"
+                    />
+                  </label>
+
+                  <label className="block">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-zinc-600">
+                        마감 일시
+                      </span>
+                      {closesAtDraft ? (
+                        <button
+                          type="button"
+                          onClick={() => setClosesAtDraft('')}
+                          className="text-[11px] text-zinc-400 hover:text-zinc-700 cursor-pointer"
+                        >
+                          비우기
+                        </button>
+                      ) : null}
+                    </div>
+                    <input
+                      type="datetime-local"
+                      value={closesAtDraft}
+                      onChange={(e) => setClosesAtDraft(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs focus:border-[#191F28] focus:outline-none"
+                    />
+                  </label>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <span className="text-[11px] text-zinc-500">
+                    시작 일시가 되면 버튼이 자동으로 활성화되고, 마감 일시 이후 자동으로 잠깁니다.
+                  </span>
+                  <button
+                    type="submit"
+                    className="shrink-0 rounded-xl bg-[#191F28] px-4 py-2 text-xs font-semibold text-white hover:bg-[#333D4B] cursor-pointer"
+                  >
+                    일정 적용
+                  </button>
+                </div>
+              </form>
+
               <div className="space-y-3">
                 <div className="text-xs font-semibold text-[#191F28]">
-                  신청 상태 제어
+                  수동 상태 제어
                 </div>
                 <div className="grid gap-2 sm:grid-cols-2">
                   <button

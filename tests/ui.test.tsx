@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ClaimStore } from '../src/server/store';
@@ -14,6 +14,7 @@ import {
 import { SignupDashboard } from '../src/client/SignupDashboard';
 
 afterEach(() => {
+  vi.useRealTimers();
   cleanup();
   vi.restoreAllMocks();
   try {
@@ -231,6 +232,45 @@ describe('SignupDashboard decluttered & unified-font UI', () => {
 
     expect(await within(cardC).findByText('안정연결')).toBeInTheDocument();
     expect(constructedCount).toBe(1);
+
+    store.close();
+  });
+
+  it('automatically activates claim buttons at opensAt and locks them at closesAt without reload', () => {
+    vi.useFakeTimers();
+    const baseNow = new Date('2026-12-18T10:59:55.000Z');
+    vi.setSystemTime(baseNow);
+
+    const store = new ClaimStore(':memory:');
+    const opensAt = new Date('2026-12-18T11:00:00.000Z').toISOString();
+    const closesAt = new Date('2026-12-18T11:00:10.000Z').toISOString();
+    store.updateSettings({ isOpen: true, opensAt, closesAt });
+
+    const { fakeFetch } = setupConnectedHarness();
+    render(
+      <SignupDashboard
+        initialState={store.getPublicState()}
+        fetchImpl={fakeFetch}
+        disableSse
+      />
+    );
+
+    const cardA = screen.getByTestId('package-card-A');
+
+    // 5 seconds before opensAt: disabled waiting button
+    expect(within(cardA).getByRole('button', { name: /오픈 대기/ })).toBeDisabled();
+
+    // Advance 6 seconds -> past opensAt: button automatically turns into enabled '신청하기'!
+    act(() => {
+      vi.advanceTimersByTime(6_000);
+    });
+    expect(within(cardA).getByRole('button', { name: '신청하기' })).toBeEnabled();
+
+    // Advance another 10 seconds -> past closesAt: button automatically locks ('신청 마감')!
+    act(() => {
+      vi.advanceTimersByTime(10_000);
+    });
+    expect(within(cardA).getByRole('button', { name: /신청 마감/ })).toBeDisabled();
 
     store.close();
   });

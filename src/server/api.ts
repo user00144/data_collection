@@ -168,10 +168,42 @@ export function createApiApp(store: ClaimStore, options: ApiOptions = {}): Hono 
 
   app.patch('/api/admin/settings', async (c) => {
     const body = await c.req.json().catch(() => ({}));
+    const current = store.getPublicState().settings;
+    const nextOpens =
+      'opensAt' in body
+        ? typeof body.opensAt === 'string' && body.opensAt.trim()
+          ? body.opensAt.trim()
+          : null
+        : current.opensAt;
+    const nextCloses =
+      'closesAt' in body
+        ? typeof body.closesAt === 'string' && body.closesAt.trim()
+          ? body.closesAt.trim()
+          : null
+        : current.closesAt;
+
+    if (
+      nextOpens &&
+      nextCloses &&
+      Date.parse(nextCloses) <= Date.parse(nextOpens)
+    ) {
+      return c.json(
+        {
+          ok: false,
+          code: 'INVALID_INPUT',
+          message: '마감 일시는 시작 일시보다 뒤로 설정해 주세요.',
+          state: store.getPublicState(),
+        },
+        400
+      );
+    }
+
     store.updateSettings({
       isOpen: typeof body.isOpen === 'boolean' ? body.isOpen : undefined,
       allowSelfCancel: typeof body.allowSelfCancel === 'boolean' ? body.allowSelfCancel : undefined,
       noticeMessage: typeof body.noticeMessage === 'string' ? body.noticeMessage : undefined,
+      ...('opensAt' in body ? { opensAt: nextOpens } : {}),
+      ...('closesAt' in body ? { closesAt: nextCloses } : {}),
     });
     return c.json({ ok: true, state: store.getPublicState() });
   });

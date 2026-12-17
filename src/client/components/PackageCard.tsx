@@ -6,12 +6,13 @@ import {
   getDirectionChips,
   getPackageHeadline,
   getTaskPositionsLabel,
+  type WindowPhase,
 } from '../formatters';
 
 interface PackageCardProps {
   pkg: PackageSpec;
   claim: PublicClaimInfo | null;
-  isRegistrationOpen: boolean;
+  windowPhase: WindowPhase;
   allowSelfCancel: boolean;
   isMyClaim: boolean;
   onSelectClaim: (packageId: PackageId) => void;
@@ -22,7 +23,7 @@ interface PackageCardProps {
 export function PackageCard({
   pkg,
   claim,
-  isRegistrationOpen,
+  windowPhase,
   allowSelfCancel,
   isMyClaim,
   onSelectClaim,
@@ -31,6 +32,8 @@ export function PackageCard({
 }: PackageCardProps) {
   const isClaimed = claim !== null;
   const takenByOther = isClaimed && !isMyClaim;
+  const isRegistrationOpen = windowPhase === 'open';
+  const canSelfCancel = allowSelfCancel && windowPhase !== 'after_close';
 
   function handleCardClick() {
     if (takenByOther && claim) {
@@ -157,7 +160,7 @@ export function PackageCard({
               마감됨
             </button>
 
-            {allowSelfCancel ? (
+            {canSelfCancel ? (
               <button
                 type="button"
                 onClick={() => onSelectCancel(pkg.id)}
@@ -178,7 +181,11 @@ export function PackageCard({
                 : 'border border-zinc-200 bg-zinc-100 text-zinc-400 cursor-not-allowed'
             }`}
           >
-            {isRegistrationOpen ? '신청하기' : '오픈 대기 중'}
+            {windowPhase === 'open'
+              ? '신청하기'
+              : windowPhase === 'before_open'
+                ? '오픈 대기 중'
+                : '신청 마감'}
           </button>
         )}
       </div>

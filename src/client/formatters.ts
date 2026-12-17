@@ -1,4 +1,8 @@
-import type { PublicClaimInfo, PublicState } from '../shared/types';
+import type {
+  PublicClaimInfo,
+  PublicState,
+  RegistrationSettings,
+} from '../shared/types';
 import {
   FIXED_WORKER_IDS,
   PACKAGE_IDS,
@@ -62,25 +66,97 @@ export function getPackageHeadline(pkg: PackageSpec): string {
     .join(' + ');
 }
 
+export type WindowPhase = 'open' | 'before_open' | 'after_close' | 'closed_manual';
+
+export function computeWindowPhase(
+  settings: RegistrationSettings,
+  nowMs: number
+): WindowPhase {
+  if (!settings.isOpen) return 'closed_manual';
+  if (settings.opensAt && nowMs < Date.parse(settings.opensAt)) {
+    return 'before_open';
+  }
+  if (settings.closesAt && nowMs >= Date.parse(settings.closesAt)) {
+    return 'after_close';
+  }
+  return 'open';
+}
+
+export function formatDateTimeKo(iso: string): string {
+  try {
+    return new Intl.DateTimeFormat('ko-KR', {
+      month: 'numeric',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(new Date(iso));
+  } catch {
+    return iso;
+  }
+}
+
+export function formatCountdown(diffMs: number): string {
+  const totalSec = Math.max(0, Math.ceil(diffMs / 1000));
+  const hours = Math.floor(totalSec / 3600);
+  const minutes = Math.floor((totalSec % 3600) / 60);
+  const seconds = totalSec % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  if (hours > 0) {
+    return `${hours}시간 ${pad(minutes)}분 ${pad(seconds)}초`;
+  }
+  return `${pad(minutes)}분 ${pad(seconds)}초`;
+}
+
+export function isoToLocalDatetimeInput(iso: string | null): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
+    d.getHours()
+  )}:${pad(d.getMinutes())}`;
+}
+
+export function localDatetimeInputToIso(localValue: string): string | null {
+  const trimmed = localValue.trim();
+  if (!trimmed) return null;
+  const d = new Date(trimmed);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toISOString();
+}
+
 export function getLiveStatusCopy(
   remainingCount: number,
   totalSeats: number,
-  isOpen: boolean
+  phase: WindowPhase,
+  settings: RegistrationSettings,
+  nowMs: number
 ): string {
-  if (!isOpen) {
+  if (phase === 'closed_manual') {
     return '현재 신청 대기 중입니다. 오픈되면 원하는 구성을 먼저 선택해 주세요.';
   }
+  if (phase === 'before_open' && settings.opensAt) {
+    const left = formatCountdown(Date.parse(settings.opensAt) - nowMs);
+    return `${formatDateTimeKo(settings.opensAt)}에 신청이 자동으로 열립니다! (오픈까지 ${left} 남음)`;
+  }
+  if (phase === 'after_close') {
+    return '신청 기간이 마감되었습니다.';
+  }
+  const closeSuffix = settings.closesAt
+    ? ` (${formatDateTimeKo(settings.closesAt)} 마감)`
+    : '';
   if (remainingCount === totalSeats) {
-    return '원하는 구성을 하나 골라 신청해 주세요. 먼저 신청하면 바로 마감됩니다.';
+    return `원하는 구성을 하나 골라 신청해 주세요. 먼저 신청하면 바로 마감됩니다.${closeSuffix}`;
   }
   if (remainingCount >= 5) {
-    return '자리가 하나씩 차고 있어요. 고민하는 순간 다른 분이 먼저 가져갑니다!';
+    return `자리가 하나씩 차고 있어요. 고민하는 순간 다른 분이 먼저 가져갑니다!${closeSuffix}`;
   }
   if (remainingCount >= 2) {
-    return '얼마 남지 않았어요! 눈치게임 말고 지금 바로 찜하세요.';
+    return `얼마 남지 않았어요! 눈치게임 말고 지금 바로 찜하세요.${closeSuffix}`;
   }
   if (remainingCount === 1) {
-    return '마지막 한 자리 남았습니다! 먼저 누르는 분이 임자예요.';
+    return `마지막 한 자리 남았습니다! 먼저 누르는 분이 임자예요.${closeSuffix}`;
   }
   return '전석 마감되었습니다! 오늘의 선착순 신청이 모두 끝났습니다.';
 }

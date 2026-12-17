@@ -24,6 +24,7 @@ const STATIC_PLAN = {
 };
 
 export interface RawSupabaseRows {
+  serverTime?: string;
   claims: Array<{
     package_id: string;
     applicant_name: string;
@@ -34,6 +35,8 @@ export interface RawSupabaseRows {
     is_open: boolean;
     allow_self_cancel: boolean;
     notice_message: string;
+    opens_at?: string | null;
+    closes_at?: string | null;
   } | null;
   fixedWorkers: Array<{
     worker_id: string;
@@ -91,11 +94,13 @@ export function buildPublicStateFromRows(rows: RawSupabaseRows): PublicState {
 
   return {
     version: versionSeq++,
-    serverTime: new Date().toISOString(),
+    serverTime: rows.serverTime ?? new Date().toISOString(),
     settings: {
       isOpen: rows.settings?.is_open ?? true,
       allowSelfCancel: rows.settings?.allow_self_cancel ?? true,
       noticeMessage: rows.settings?.notice_message ?? '',
+      opensAt: rows.settings?.opens_at ?? null,
+      closesAt: rows.settings?.closes_at ?? null,
     },
     claims,
     fixedWorkerNames,
@@ -249,13 +254,7 @@ export function createSupabaseFetchAdapter(backend: SupabaseRpcLike): typeof fet
         'vla_admin_update_settings',
         {
           p_admin_password: adminPw,
-          p_is_open: typeof payload.isOpen === 'boolean' ? payload.isOpen : null,
-          p_allow_self_cancel:
-            typeof payload.allowSelfCancel === 'boolean'
-              ? payload.allowSelfCancel
-              : null,
-          p_notice_message:
-            typeof payload.noticeMessage === 'string' ? payload.noticeMessage : null,
+          p_payload: payload,
         },
         200
       );
@@ -312,18 +311,19 @@ export function createSupabaseFetchAdapter(backend: SupabaseRpcLike): typeof fet
 export function createLiveSupabaseBackend(client: SupabaseClient): SupabaseRpcLike {
   return {
     async fetchRows() {
-      const [claimsRes, settingsRes, fixedRes] = await Promise.all([
+      const [claimsRes, settingsRes, fixedRes, timeRes] = await Promise.all([
         client
           .from('claims')
           .select('package_id, applicant_name, comment, claimed_at'),
         client
           .from('registration_settings')
-          .select('is_open, allow_self_cancel, notice_message')
+          .select('is_open, allow_self_cancel, notice_message, opens_at, closes_at')
           .eq('id', 1)
           .maybeSingle(),
         client
           .from('fixed_workers')
           .select('worker_id, display_name'),
+        client.rpc('vla_get_server_time'),
       ]);
 
       if (claimsRes.error) throw claimsRes.error;
@@ -331,6 +331,7 @@ export function createLiveSupabaseBackend(client: SupabaseClient): SupabaseRpcLi
       if (fixedRes.error) throw fixedRes.error;
 
       return {
+        serverTime: typeof timeRes.data === 'string' ? timeRes.data : undefined,
         claims: claimsRes.data ?? [],
         settings: settingsRes.data,
         fixedWorkers: fixedRes.data ?? [],
