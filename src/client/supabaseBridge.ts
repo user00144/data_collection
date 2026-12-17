@@ -233,6 +233,17 @@ export function createSupabaseFetchAdapter(backend: SupabaseRpcLike): typeof fet
       return handleRpc('vla_admin_verify', { p_admin_password: adminPw }, 200);
     }
 
+    if (method === 'POST' && pathname === '/api/admin/password') {
+      return handleRpc(
+        'vla_admin_change_password',
+        {
+          p_admin_password: adminPw,
+          p_new_password: typeof payload.newPassword === 'string' ? payload.newPassword : '',
+        },
+        200
+      );
+    }
+
     if (method === 'PATCH' && pathname === '/api/admin/settings') {
       return handleRpc(
         'vla_admin_update_settings',

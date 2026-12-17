@@ -37,6 +37,7 @@ export function AdminModal({
   const [assignPkg, setAssignPkg] = useState<PackageId>('A');
   const [assignName, setAssignName] = useState('');
   const [assignPin, setAssignPin] = useState('0000');
+  const [newAdminPw, setNewAdminPw] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -147,6 +148,29 @@ export function AdminModal({
     }
   }
 
+  async function handleChangePassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (!authenticatedPw) return;
+    setErrorMsg(null);
+    setStatusMsg(null);
+    const res = await fetchImpl('/api/admin/password', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-admin-password': authenticatedPw,
+      },
+      body: JSON.stringify({ newPassword: newAdminPw }),
+    });
+    const body = await res.json();
+    if (res.ok) {
+      setAuthenticatedPw(newAdminPw.trim());
+      setNewAdminPw('');
+      setStatusMsg('운영자 비밀번호가 변경되었습니다.');
+    } else {
+      setErrorMsg(body.message ?? '비밀번호 변경에 실패했습니다.');
+    }
+  }
+
   async function handleResetAll() {
     if (!authenticatedPw) return;
     const res = await fetchImpl('/api/admin/reset', {
@@ -249,7 +273,7 @@ export function AdminModal({
                 운영자 설정 잠금 해제
               </div>
               <p className="text-xs text-zinc-500">
-                신청 오픈·마감, 고정 담당자 등록, 수동 변경은 운영자 비밀번호(초기값: admin1234)가 필요합니다.
+                신청 오픈·마감, 고정 담당자 등록, 수동 변경은 운영자 비밀번호가 필요합니다.
               </p>
               <div className="flex gap-2">
                 <input
@@ -438,6 +462,32 @@ export function AdminModal({
                   })}
                 </div>
               </div>
+
+              <form
+                onSubmit={handleChangePassword}
+                className="space-y-2 border-t border-zinc-200 pt-4"
+              >
+                <div className="text-xs font-semibold text-[#191F28]">
+                  운영자 비밀번호 변경
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="password"
+                    value={newAdminPw}
+                    onChange={(e) => setNewAdminPw(e.target.value)}
+                    placeholder="새 비밀번호 입력 (4자 이상)"
+                    minLength={4}
+                    required
+                    className="flex-1 rounded-xl border border-zinc-300 px-3.5 py-2 text-xs focus:border-[#191F28] focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    className="rounded-xl border border-zinc-300 bg-white px-3.5 py-2 text-xs font-semibold text-[#191F28] hover:bg-zinc-50 cursor-pointer"
+                  >
+                    변경
+                  </button>
+                </div>
+              </form>
 
               <div className="flex items-center justify-between border-t border-zinc-200 pt-4">
                 <span className="text-xs text-zinc-500">

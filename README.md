@@ -30,8 +30,7 @@ npm test
 
 # 프로덕션 빌드 및 단독 서버 실행
 npm run build
-ADMIN_PASSWORD="원하는비밀번호" PORT=3000 npm start
+PORT=3000 npm start
 ```
 
-- 운영자 비밀번호 기본값: `admin1234` (`ADMIN_PASSWORD` 환경변수로 변경 가능)
-- SQLite 데이터 파일 기본 위치: `data/vla_claims.sqlite` (`DB_PATH` 환경변수로 변경 가능)
+- SQLite 로컬 데이터 파일 기본 위치: `data/vla_claims.sqlite` (`DB_PATH` 환경변수로 변경 가능)

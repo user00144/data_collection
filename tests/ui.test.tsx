@@ -147,6 +147,11 @@ describe('SignupDashboard decluttered & unified-font UI', () => {
     expect(cardE).toHaveTextContent(DEFAULT_TAUNT_COMMENT);
     expect(within(cardE).getByRole('button', { name: /마감/ })).toBeDisabled();
 
+    // Opening Admin modal must NEVER display any password value or hint like admin1234
+    await user.click(screen.getByRole('button', { name: '관리' }));
+    const adminDialog = screen.getByRole('dialog');
+    expect(adminDialog).not.toHaveTextContent('admin1234');
+
     store.close();
   });
 
