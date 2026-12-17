@@ -1,0 +1,26 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body,
+  input,
+  button,
+  select,
+  textarea {
+    font-family:
+      "Pretendard Variable",
+      Pretendard,
+      -apple-system,
+      BlinkMacSystemFont,
+      system-ui,
+      "Apple SD Gothic Neo",
+      "Noto Sans KR",
+      sans-serif;
+    letter-spacing: -0.015em;
+    word-break: keep-all;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
